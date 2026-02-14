@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Wordle Game</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background-color: #121213;
+            color: white;
+            min-height: 100vh;
+        }
+
+        .header {
+            text-align: center;
+            padding: 1rem;
+            border-bottom: 1px solid #3a3a3c;
+            width: 100%;
+            margin-bottom: 1rem;
+        }
+
+        .instructions {
+            margin: 1rem;
+            padding: 1rem;
+            background-color: #2d2d2e;
+            border-radius: 5px;
+            max-width: 500px;
+        }
+
+        .game-board {
+            display: grid;
+            grid-template-rows: repeat(6, 1fr);
+            gap: 5px;
+            margin-bottom: 2rem;
+        }
+
+        .row {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 5px;
+        }
+
+        .tile {
+            width: 60px;
+            height: 60px;
+            border: 2px solid #3a3a3c;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 2rem;
+            font-weight: bold;
+            text-transform: uppercase;
+        }
+
+        .keyboard {
+            display: grid;
+            grid-template-rows: repeat(3, 1fr);
+            gap: 5px;
+            margin-top: 1rem;
+            max-width: 500px;
+        }
+
+        .keyboard-row {
+            display: flex;
+            justify-content: center;
+            gap: 5px;
+        }
+
+        .key {
+            background-color: #818384;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            padding: 1rem;
+            min-width: 40px;
+            font-weight: bold;
+            cursor: pointer;
+            text-transform: uppercase;
+        }
+
+        .correct {
+            background-color: #538d4e !important;
+            border-color: #538d4e;
+        }
+
+        .present {
+            background-color: #b59f3b !important;
+            border-color: #b59f3b;
+        }
+
+        .absent {
+            background-color: #3a3a3c !important;
+            border-color: #3a3a3c;
+        }
+
+        .game-message {
+            margin-top: 1rem;
+            padding: 1rem;
+            text-align: center;
+            font-size: 1.2rem;
+        }
+
+        @media (max-width: 500px) {
+            .tile {
+                width: 50px;
+                height: 50px;
+                font-size: 1.5rem;
+            }
+
+            .key {
+                padding: 0.5rem;
+                min-width: 30px;
+                font-size: 0.8rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>Wordle Game</h1>
+    </div>
+
+    <div class="instructions">
+        <p>Guess the 5-letter word in 6 tries.</p>
+        <p>🟩 = Letter is in the correct spot</p>
+        <p>🟨 = Letter is in the word but wrong spot</p>
+        <p>⬜ = Letter is not in the word</p>
+    </div>
+
+    <div class="game-board" id="gameBoard"></div>
+    <div class="keyboard" id="keyboard"></div>
+    <div class="game-message" id="gameMessage"></div>
+
+    <script>
+        const words = ["apple", "berry", "chase", "dance", "eagle", "flame", "glove", "happy", "knife", "lemon", "magic", "night", "ocean", "power", "quiet", "river", "storm", "toast"];
+        let targetWord = words[Math.floor(Math.random() * words.length)];
+        let currentRow = 0;
+        let currentTile = 0;
+        let isGameOver = false;
+
+        // Initialize the game board
+        const gameBoard = document.getElementById('gameBoard');
+        for (let i = 0; i < 6; i++) {
+            const row = document.createElement('div');
+            row.className = 'row';
+            for (let j = 0; j < 5; j++) {
+                const tile = document.createElement('div');
+                tile.className = 'tile';
+                row.appendChild(tile);
+            }
+            gameBoard.appendChild(row);
+        }
+
+        // Initialize the keyboard
+        const keyboard = document.getElementById('keyboard');
+        const keys = [
+            ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'],
+            ['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L'],
+            ['Enter', 'Z', 'X', 'C', 'V', 'B', 'N', 'M', '⌫']
+        ];
+
+        keys.forEach(row => {
+            const keyboardRow = document.createElement('div');
+            keyboardRow.className = 'keyboard-row';
+            row.forEach(key => {
+                const button = document.createElement('button');
+                button.textContent = key;
+                button.className = 'key';
+                button.addEventListener('click', () => handleKeyInput(key));
+                keyboardRow.appendChild(button);
+            });
+            keyboard.appendChild(keyboardRow);
+        });
+
+        // Handle keyboard input
+        document.addEventListener('keydown', (e) => {
+            if (isGameOver) return;
+            
+            if (e.key === 'Enter') {
+                handleKeyInput('Enter');
+            } else if (e.key === 'Backspace') {
+                handleKeyInput('⌫');
+            } else if (/^[a-zA-Z]$/.test(e.key)) {
+                handleKeyInput(e.key.toUpperCase());
+            }
+        });
+
+        function handleKeyInput(key) {
+            if (isGameOver) return;
+
+            const currentRowElement = gameBoard.children[currentRow];
+            
+            if (key === '⌫') {
+                if (currentTile > 0) {
+                    currentTile--;
+                    currentRowElement.children[currentTile].textContent = '';
+                }
+            } else if (key === 'Enter') {
+                if (currentTile === 5) {
+                    checkGuess();
+                }
+            } else if (currentTile < 5) {
+                currentRowElement.children[currentTile].textContent = key;
+                currentTile++;
+            }
+        }
+
+        function checkGuess() {
+            const currentRowElement = gameBoard.children[currentRow];
+            const guess = Array.from(currentRowElement.children)
+                .map(tile => tile.textContent)
+                .join('')
+                .toLowerCase();
+
+            let remainingLetters = targetWord.split('');
+            const result = new Array(5).fill('absent');
+
+            // First check for correct letters
+            for (let i = 0; i < 5; i++) {
+                if (guess[i] === targetWord[i]) {
+                    result[i] = 'correct';
+                    remainingLetters[i] = null;
+                }
+            }
+
+            // Then check for present letters
+            for (let i = 0; i < 5; i++) {
+                if (result[i] === 'absent') {
+                    const index = remainingLetters.indexOf(guess[i]);
+                    if (index !== -1) {
+                        result[i] = 'present';
+                        remainingLetters[index] = null;
+                    }
+                }
+            }
+
+            // Apply colors to tiles
+            for (let i = 0; i < 5; i++) {
+                const tile = currentRowElement.children[i];
+                setTimeout(() => {
+                    tile.classList.add(result[i]);
+                }, i * 100);
+
+                // Update keyboard colors
+                const key = document.querySelector(`.key[data-key="${guess[i].toUpperCase()}"]`);
+                if (key) {
+                    if (result[i] === 'correct') {
+                        key.classList.add('correct');
+                    } else if (result[i] === 'present' && !key.classList.contains('correct')) {
+                        key.classList.add('present');
+                    } else if (!key.classList.contains('correct') && !key.classList.contains('present')) {
+                        key.classList.add('absent');
+                    }
+                }
+            }
+
+            if (guess === targetWord) {
+                isGameOver = true;
+                setTimeout(() => {
+                    document.getElementById('gameMessage').textContent = 'Congratulations! You won! 🎉';
+                }, 500);
+            } else if (currentRow === 5) {
+                isGameOver = true;
+                setTimeout(() => {
+                    document.getElementById('gameMessage').textContent = `Game Over! The word was ${targetWord.toUpperCase()}`;
+                }, 500);
+            } else {
+                currentRow++;
+                currentTile = 0;
+            }
+        }
+
+        // Add data-key attributes to keyboard buttons
+        document.querySelectorAll('.key').forEach(key => {
+            if (key.textContent.length === 1) {
+                key.setAttribute('data-key', key.textContent);
+            }
+        });
+    </script>
+</body>
+</html>
